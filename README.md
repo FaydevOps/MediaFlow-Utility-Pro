@@ -141,6 +141,7 @@ python MultiDownloaderv.py
 termux-setup-storage            # permite guardar en ~/storage/downloads
 pip install yt-dlp rich requests
 cd termux_version
+chmod +x termuxupdate.sh        # permisos de ejcucucion de script
 bash termuxupdate.sh            # actualiza yt-dlp y abre el menú
 ```
 
