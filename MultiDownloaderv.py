@@ -296,7 +296,6 @@ def test_proxy_ping(proxy, proxy_type='http'):
             s.sendall(req.encode())
             data = s.recv(512)
             s.close()
-            # Primera línea debe contener "204"
             first_line = data.split(b'\r\n', 1)[0]
             if b'204' not in first_line:
                 return None
@@ -673,9 +672,10 @@ class MultiDownloaderGUI:
         ctk.CTkCheckBox(proxy_head, text="Habilitar Proxy",
                         variable=self.use_proxy, font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
 
-        proxy_types = ["http", "socks5"] if not SOCKS_AVAILABLE else ["http", "socks4", "socks5"]
+        # Mostrar SIEMPRE las 3 opciones (con aviso aparte si PySocks falta)
+        proxy_types = ["http", "socks4", "socks5"]
         ctk.CTkOptionMenu(proxy_head, variable=self.proxy_type, values=proxy_types,
-                          width=90, height=24).pack(side=ctk.LEFT, padx=6)
+                          width=100, height=24).pack(side=ctk.LEFT, padx=6)
 
         ctk.CTkLabel(proxy_head, text="Modo:", font=ctk.CTkFont(size=11),
                      text_color=TEXT_MUTED).pack(side=ctk.LEFT, padx=(6, 4))
@@ -955,7 +955,7 @@ El archivo debe estar en formato Netscape:
 
         ctk.CTkLabel(top, text="Tipo:", font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
         type_var = ctk.StringVar(value=self.proxy_type.get())
-        types = ["http"] + (["socks4", "socks5"] if SOCKS_AVAILABLE else ["socks5"])
+        types = ["http", "socks4", "socks5"]
         if type_var.get() not in types:
             type_var.set(types[0])
         ctk.CTkOptionMenu(top, variable=type_var, values=types, width=100).pack(side=ctk.LEFT, padx=6)
@@ -1077,32 +1077,52 @@ El archivo debe estar en formato Netscape:
         ctk.CTkButton(top, text="Cerrar", command=win.destroy, width=80,
                       fg_color=CARD_BORDER).pack(side=ctk.RIGHT, padx=4)
 
-        # Auto-test al abrir
         win.after(200, run_test)
 
     def manage_proxies(self):
         proxy_win = ctk.CTkToplevel(self.master)
         proxy_win.title("Gestor de Proxies")
-        proxy_win.geometry("480x600")
+        proxy_win.geometry("520x720")
+        proxy_win.minsize(460, 500)
         proxy_win.grab_set()
         proxy_win.configure(fg_color=BG_COLOR)
 
+        # Contenedor scrollable: garantiza ver las 3 secciones aunque la pantalla sea pequeña
+        scroll = ctk.CTkScrollableFrame(proxy_win, fg_color="transparent", corner_radius=0)
+        scroll.pack(fill=ctk.BOTH, expand=True, padx=6, pady=6)
+
         h_p, s4_p, s5_p = load_proxy_list()
 
-        ctk.CTkLabel(proxy_win, text=f"Proxies HTTP ({len(h_p)}):").pack(anchor="w", padx=10, pady=(10, 0))
-        http_txt = ctk.CTkTextbox(proxy_win, height=120)
-        http_txt.pack(fill="x", padx=10, pady=5)
+        # --- HTTP ---
+        ctk.CTkLabel(scroll, text=f"🌐 Proxies HTTP ({len(h_p)}):",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        http_txt = ctk.CTkTextbox(scroll, height=110)
+        http_txt.pack(fill="x", padx=4, pady=4)
         http_txt.insert("1.0", "\n".join(h_p))
 
-        ctk.CTkLabel(proxy_win, text=f"Proxies SOCKS4 ({len(s4_p)}):").pack(anchor="w", padx=10, pady=(5, 0))
-        s4_txt = ctk.CTkTextbox(proxy_win, height=120)
-        s4_txt.pack(fill="x", padx=10, pady=5)
+        # --- SOCKS4 ---
+        ctk.CTkLabel(scroll, text=f"🧦 Proxies SOCKS4 ({len(s4_p)}):",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        s4_txt = ctk.CTkTextbox(scroll, height=110)
+        s4_txt.pack(fill="x", padx=4, pady=4)
         s4_txt.insert("1.0", "\n".join(s4_p))
 
-        ctk.CTkLabel(proxy_win, text=f"Proxies SOCKS5 ({len(s5_p)}):").pack(anchor="w", padx=10, pady=(5, 0))
-        s5_txt = ctk.CTkTextbox(proxy_win, height=120)
-        s5_txt.pack(fill="x", padx=10, pady=5)
+        # --- SOCKS5 ---
+        ctk.CTkLabel(scroll, text=f"🧦 Proxies SOCKS5 ({len(s5_p)}):",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        s5_txt = ctk.CTkTextbox(scroll, height=110)
+        s5_txt.pack(fill="x", padx=4, pady=4)
         s5_txt.insert("1.0", "\n".join(s5_p))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(scroll,
+                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán.\n"
+                              "   Instálalo con:  pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE,
+                         justify="left").pack(anchor="w", padx=4, pady=(6, 0))
 
         def save_and_close():
             save_proxy_list(
@@ -1114,37 +1134,58 @@ El archivo debe estar en formato Netscape:
             self.update_proxy_status_label()
             proxy_win.destroy()
 
-        ctk.CTkButton(proxy_win, text="Guardar Cambios", command=save_and_close,
-                      fg_color=ACCENT_GREEN).pack(pady=10)
+        ctk.CTkButton(scroll, text="💾 Guardar Cambios", command=save_and_close,
+                      fg_color=ACCENT_GREEN, height=36).pack(pady=12, fill=ctk.X, padx=4)
 
     def manage_custom_apis(self):
         api_win = ctk.CTkToplevel(self.master)
         api_win.title("APIs de Proxies Personalizadas")
-        api_win.geometry("480x580")
+        api_win.geometry("520x720")
+        api_win.minsize(460, 500)
         api_win.grab_set()
         api_win.configure(fg_color=BG_COLOR)
 
+        scroll = ctk.CTkScrollableFrame(api_win, fg_color="transparent", corner_radius=0)
+        scroll.pack(fill=ctk.BOTH, expand=True, padx=6, pady=6)
+
         custom_apis = load_custom_apis()
 
-        ctk.CTkLabel(api_win, text="URLs de APIs HTTP (una por línea):").pack(anchor="w", padx=10, pady=(10, 0))
-        http_txt = ctk.CTkTextbox(api_win, height=120)
-        http_txt.pack(fill="x", padx=10, pady=5)
+        # --- HTTP ---
+        ctk.CTkLabel(scroll, text="🌐 URLs de APIs HTTP (una por línea):",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        http_txt = ctk.CTkTextbox(scroll, height=110)
+        http_txt.pack(fill="x", padx=4, pady=4)
         http_txt.insert("1.0", "\n".join(custom_apis.get('http', [])))
 
-        ctk.CTkLabel(api_win, text="URLs de APIs SOCKS4:").pack(anchor="w", padx=10, pady=(5, 0))
-        s4_txt = ctk.CTkTextbox(api_win, height=120)
-        s4_txt.pack(fill="x", padx=10, pady=5)
+        # --- SOCKS4 ---
+        ctk.CTkLabel(scroll, text="🧦 URLs de APIs SOCKS4:",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        s4_txt = ctk.CTkTextbox(scroll, height=110)
+        s4_txt.pack(fill="x", padx=4, pady=4)
         s4_txt.insert("1.0", "\n".join(custom_apis.get('socks4', [])))
 
-        ctk.CTkLabel(api_win, text="URLs de APIs SOCKS5:").pack(anchor="w", padx=10, pady=(5, 0))
-        s5_txt = ctk.CTkTextbox(api_win, height=120)
-        s5_txt.pack(fill="x", padx=10, pady=5)
+        # --- SOCKS5 ---
+        ctk.CTkLabel(scroll, text="🧦 URLs de APIs SOCKS5:",
+                     font=ctk.CTkFont(size=12, weight="bold"),
+                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
+        s5_txt = ctk.CTkTextbox(scroll, height=110)
+        s5_txt.pack(fill="x", padx=4, pady=4)
         s5_txt.insert("1.0", "\n".join(custom_apis.get('socks5', [])))
 
-        ctk.CTkLabel(api_win,
-                     text="💡 Las APIs se combinan con las fuentes internas (Proxyscrape, TheSpeedX, Monosans, Proxifly, iplocate, stormsia).",
+        ctk.CTkLabel(scroll,
+                     text="💡 Las APIs personalizadas se combinan con las fuentes internas "
+                          "(Proxyscrape, TheSpeedX, Monosans, Proxifly, iplocate, stormsia).",
                      font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
-                     wraplength=440, justify="left").pack(padx=10, pady=(2, 6))
+                     wraplength=460, justify="left").pack(anchor="w", padx=4, pady=(6, 0))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(scroll,
+                         text="⚠️ PySocks no instalado: las APIs SOCKS4/SOCKS5 no se podrán usar.\n"
+                              "   Instálalo con:  pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE,
+                         justify="left").pack(anchor="w", padx=4, pady=(4, 0))
 
         def save_apis():
             save_custom_apis({
@@ -1154,8 +1195,8 @@ El archivo debe estar en formato Netscape:
             })
             api_win.destroy()
 
-        ctk.CTkButton(api_win, text="Guardar APIs", command=save_apis,
-                      fg_color=ACCENT_ORANGE).pack(pady=10)
+        ctk.CTkButton(scroll, text="💾 Guardar APIs", command=save_apis,
+                      fg_color=ACCENT_ORANGE, height=36).pack(pady=12, fill=ctk.X, padx=4)
 
     # ---------- DESCARGAS ----------
 
@@ -1211,7 +1252,17 @@ El archivo debe estar en formato Netscape:
         proxy_selection = self.proxy_selection.get()
         embed_metadata = self.embed_metadata.get()
 
-        # Resolver proxy ANTES de lanzar el hilo (así mostramos el mensaje en el hilo)
+        # 🔒 Bloquear SOCKS sin PySocks
+        if use_proxy and proxy_type in ('socks4', 'socks5') and not SOCKS_AVAILABLE:
+            MessageBox.showerror(
+                "PySocks requerido",
+                f"Los proxies {proxy_type.upper()} requieren PySocks.\n\n"
+                f"Instálalo con:\n    pip install requests[socks]"
+            )
+            self.set_download_buttons("normal")
+            return
+
+        # Resolver proxy ANTES de lanzar el hilo
         chosen_proxy = None
         if use_proxy:
             if proxy_selection == PROXY_SELECTION_BEST:
