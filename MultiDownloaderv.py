@@ -20,21 +20,18 @@ from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, remove_terminal_sequences
 
-# PySocks es necesario para SOCKS4/SOCKS5
 try:
     import socks  # noqa: F401
     SOCKS_AVAILABLE = True
 except ImportError:
     SOCKS_AVAILABLE = False
 
-# Notificaciones nativas de Windows
 try:
     from win10toast import ToastNotifier
     toaster = ToastNotifier()
 except ImportError:
     toaster = None
 
-# Configuración Global
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
@@ -48,12 +45,13 @@ ACCENT_ORANGE = "#F59E0B"
 TEXT_MAIN = "#F8FAFC"
 TEXT_MUTED = "#94A3B8"
 ACCENT_RED = "#EF4444"
+ACCENT_PURPLE = "#7C3AED"
 
-# ========== CACHÉ DE PINGS Y CONFIG DE TEST ==========
-_proxy_ping_cache = {}          # {tipo: {proxy: ping_ms | None}}
-PING_TIMEOUT = 6                # segundos por proxy
-PING_MAX_WORKERS = 30           # tests en paralelo
-PING_URL_PATH = "/generate_204" # respuesta 204 sin cuerpo, muy ligera
+# ========== CACHÉ DE PINGS ==========
+_proxy_ping_cache = {}
+PING_TIMEOUT = 6
+PING_MAX_WORKERS = 30
+PING_URL_PATH = "/generate_204"
 PING_URL_HOST = "www.gstatic.com"
 
 
@@ -73,13 +71,13 @@ def get_base_path():
     return os.path.dirname(os.path.abspath(__file__))
 
 def get_random_user_agent():
-    user_agents = [
+    uas = [
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
     ]
-    return random.choice(user_agents)
+    return random.choice(uas)
 
 def detect_installed_browsers():
     browsers = []
@@ -87,33 +85,27 @@ def detect_installed_browsers():
         'chrome': [
             os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Google', 'Chrome', 'User Data'),
             os.path.join(os.environ.get('PROGRAMFILES', ''), 'Google', 'Chrome', 'Application', 'chrome.exe'),
-            os.path.join(os.environ.get('PROGRAMFILES(X86)', ''), 'Google', 'Chrome', 'Application', 'chrome.exe'),
         ],
         'firefox': [
             os.path.join(os.environ.get('APPDATA', ''), 'Mozilla', 'Firefox', 'Profiles'),
             os.path.join(os.environ.get('PROGRAMFILES', ''), 'Mozilla Firefox', 'firefox.exe'),
-            os.path.join(os.environ.get('PROGRAMFILES(X86)', ''), 'Mozilla Firefox', 'firefox.exe'),
         ],
         'edge': [
             os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Microsoft', 'Edge', 'User Data'),
-            os.path.join(os.environ.get('PROGRAMFILES(X86)', ''), 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
         ],
         'opera': [
             os.path.join(os.environ.get('APPDATA', ''), 'Opera Software', 'Opera Stable'),
-            os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Opera'),
         ],
         'brave': [
             os.path.join(os.environ.get('LOCALAPPDATA', ''), 'BraveSoftware', 'Brave-Browser', 'User Data'),
-            os.path.join(os.environ.get('PROGRAMFILES', ''), 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
         ],
     }
-    if sys.platform != 'win32':
-        if sys.platform == 'darwin':
-            browser_paths['chrome'].append(os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Google', 'Chrome'))
-            browser_paths['firefox'].append(os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Firefox', 'Profiles'))
-        else:
-            browser_paths['chrome'].append(os.path.join(os.path.expanduser('~'), '.config', 'google-chrome'))
-            browser_paths['firefox'].append(os.path.join(os.path.expanduser('~'), '.mozilla', 'firefox'))
+    if sys.platform == 'darwin':
+        browser_paths['chrome'].append(os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Google', 'Chrome'))
+        browser_paths['firefox'].append(os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Firefox', 'Profiles'))
+    elif sys.platform != 'win32':
+        browser_paths['chrome'].append(os.path.join(os.path.expanduser('~'), '.config', 'google-chrome'))
+        browser_paths['firefox'].append(os.path.join(os.path.expanduser('~'), '.mozilla', 'firefox'))
     for browser, paths in browser_paths.items():
         for path in paths:
             if os.path.exists(path):
@@ -123,7 +115,7 @@ def detect_installed_browsers():
     return browsers
 
 
-# ========== GESTIÓN DE COOKIES ==========
+# ========== COOKIES ==========
 
 def get_cookie_file_path():
     return os.path.join(get_base_path(), "cookies.txt")
@@ -139,17 +131,16 @@ def validate_cookie_file(cookie_path):
             content = f.read()
             if not content.startswith('# Netscape HTTP Cookie File'):
                 return False
-            lines = [line.strip() for line in content.split('\n') if line.strip() and not line.startswith('#')]
-            for line in lines:
-                parts = line.split('\t')
-                if len(parts) >= 7:
-                    return True
+            for line in content.split('\n'):
+                if line.strip() and not line.startswith('#'):
+                    if len(line.split('\t')) >= 7:
+                        return True
         return False
     except Exception:
         return False
 
 
-# ========== GESTIÓN DE PROXIES Y APIS ==========
+# ========== PROXIES Y APIS ==========
 
 def _load_json(path, default):
     if os.path.exists(path):
@@ -169,7 +160,6 @@ def _save_json(path, data):
         return False
 
 def load_proxy_list():
-    """Devuelve (http, socks4, socks5). Compatible con archivos viejos."""
     data = _load_json(os.path.join(get_base_path(), "proxies.json"), {})
     return data.get('http', []), data.get('socks4', []), data.get('socks5', [])
 
@@ -186,7 +176,6 @@ def load_custom_apis():
 def save_custom_apis(apis_dict):
     return _save_json(os.path.join(get_base_path(), "custom_apis.json"), apis_dict)
 
-# --- MÚLTIPLES FUENTES DE PROXIES ---
 _PROXY_SOURCES = {
     'http': [
         "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=10000&country=all&ssl=all&anonymity=all",
@@ -213,7 +202,6 @@ _PROXY_SOURCES = {
 }
 
 def get_proxies_from_api(proxy_type='http', status_cb=None):
-    """Consulta todas las fuentes de proxy_type en paralelo y devuelve lista única."""
     if proxy_type in ('socks4', 'socks5') and not SOCKS_AVAILABLE:
         if status_cb:
             status_cb("⚠️ PySocks no instalado")
@@ -221,7 +209,6 @@ def get_proxies_from_api(proxy_type='http', status_cb=None):
 
     sources = list(_PROXY_SOURCES.get(proxy_type, []))
     sources += load_custom_apis().get(proxy_type, [])
-
     headers = {'User-Agent': get_random_user_agent()}
     collected = []
 
@@ -231,7 +218,8 @@ def get_proxies_from_api(proxy_type='http', status_cb=None):
             with urllib.request.urlopen(req, timeout=15) as response:
                 if response.getcode() == 200:
                     text = response.read().decode('utf-8', errors='ignore').strip()
-                    return [p.strip() for p in text.split('\n') if ':' in p and len(p.strip().split(':')) == 2]
+                    return [p.strip() for p in text.split('\n')
+                            if ':' in p and len(p.strip().split(':')) == 2]
         except Exception:
             pass
         return []
@@ -249,7 +237,6 @@ def get_proxies_from_api(proxy_type='http', status_cb=None):
     return list(dict.fromkeys(collected))
 
 def refresh_proxies(proxy_type='http', status_cb=None):
-    """Descarga proxies de todas las fuentes y los guarda, conservando otros tipos."""
     new = get_proxies_from_api(proxy_type, status_cb=status_cb)
     if new:
         http_p, socks4_p, socks5_p = load_proxy_list()
@@ -264,17 +251,13 @@ def refresh_proxies(proxy_type='http', status_cb=None):
 
 def get_random_proxy(proxy_type='http'):
     http_p, socks4_p, socks5_p = load_proxy_list()
-    all_lists = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}
-    proxies = all_lists.get(proxy_type, [])
+    proxies = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}.get(proxy_type, [])
     if not proxies:
         proxies = refresh_proxies(proxy_type)
     return random.choice(proxies) if proxies else None
 
-# --- PING / TEST DE PROXIES ---
 
 def test_proxy_ping(proxy, proxy_type='http'):
-    """Devuelve latencia en ms (float) o None si el proxy no funciona.
-    Mide: conexión TCP al proxy + forwarding HTTP a www.gstatic.com/generate_204."""
     if proxy_type in ('socks4', 'socks5') and not SOCKS_AVAILABLE:
         return None
     try:
@@ -282,10 +265,8 @@ def test_proxy_ping(proxy, proxy_type='http'):
         port = int(port_str)
     except (ValueError, AttributeError):
         return None
-
     try:
         start = time.time()
-
         if proxy_type == 'http':
             s = socket.create_connection((host, port), timeout=PING_TIMEOUT)
             s.settimeout(PING_TIMEOUT)
@@ -296,8 +277,7 @@ def test_proxy_ping(proxy, proxy_type='http'):
             s.sendall(req.encode())
             data = s.recv(512)
             s.close()
-            first_line = data.split(b'\r\n', 1)[0]
-            if b'204' not in first_line:
+            if b'204' not in data.split(b'\r\n', 1)[0]:
                 return None
         else:
             import socks as socks_module
@@ -310,16 +290,13 @@ def test_proxy_ping(proxy, proxy_type='http'):
                        f"Connection: close\r\n\r\n").encode())
             data = s.recv(512)
             s.close()
-            first_line = data.split(b'\r\n', 1)[0]
-            if b'204' not in first_line:
+            if b'204' not in data.split(b'\r\n', 1)[0]:
                 return None
-
         return (time.time() - start) * 1000.0
     except Exception:
         return None
 
 def test_proxies_batch(proxies, proxy_type='http', progress_cb=None):
-    """Testea todos los proxies en paralelo. Devuelve {proxy: ping_ms | None}."""
     results = {}
     if not proxies:
         return results
@@ -339,34 +316,27 @@ def test_proxies_batch(proxies, proxy_type='http', progress_cb=None):
     return results
 
 def get_best_proxy(proxy_type='http', auto_fetch=True):
-    """Devuelve el proxy con menor ping, usando caché si existe."""
     http_p, socks4_p, socks5_p = load_proxy_list()
-    all_lists = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}
-    proxies = all_lists.get(proxy_type, [])
-
+    proxies = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}.get(proxy_type, [])
     if not proxies and auto_fetch:
         proxies = refresh_proxies(proxy_type)
     if not proxies:
         return None
-
     cache = _proxy_ping_cache.get(proxy_type, {})
-    cached_valid = {p: ping for p, ping in cache.items()
-                    if p in proxies and ping is not None}
+    cached_valid = {p: ping for p, ping in cache.items() if p in proxies and ping is not None}
     if cached_valid:
         return min(cached_valid, key=cached_valid.get)
-
     results = test_proxies_batch(proxies, proxy_type)
     _proxy_ping_cache[proxy_type] = results
     valid = {p: ping for p, ping in results.items() if ping is not None}
-    if not valid:
-        return None
-    return min(valid, key=valid.get)
+    return min(valid, key=valid.get) if valid else None
 
 def get_cached_ping(proxy_type, proxy):
     return _proxy_ping_cache.get(proxy_type, {}).get(proxy)
 
 
-# Contenedores donde yt-dlp puede incrustar carátula
+# ========== METADATOS / FORMATO ==========
+
 THUMBNAIL_EXTS = {'mp3', 'm4a', 'mp4', 'mkv'}
 _TITLE_JUNK = re.compile(
     r'\s*[\(\[][^\)\]]*\b(official|oficial|video|v[ií]deo|audio|lyrics?|letra|visuali[sz]er|'
@@ -447,7 +417,7 @@ def remove_partial_files(download_paths, thumb_paths):
             pass
 
 
-# ========== CLASE PRINCIPAL DE INTERFAZ ==========
+# ========== CLASE PRINCIPAL ==========
 
 ORIGINAL = "Original"
 PROXY_SELECTION_BEST = "Menor Ping"
@@ -457,13 +427,12 @@ PROXY_SELECTION_RANDOM = "Aleatorio"
 class MultiDownloaderGUI:
     def __init__(self, master):
         self.master = master
-        master.title("Multi Downloader Pro v4.1")
+        master.title("Multi Downloader Pro v4.2")
         height = min(900, master.winfo_screenheight() - 80)
         master.geometry(f"850x{height}")
         master.minsize(780, min(750, height))
         self.master.configure(fg_color=BG_COLOR)
 
-        # Variables de estado
         self.video_resolution = ctk.StringVar(value="mejor")
         self.video_format = ctk.StringVar(value=ORIGINAL)
         self.audio_format = ctk.StringVar(value=ORIGINAL)
@@ -473,14 +442,11 @@ class MultiDownloaderGUI:
         self.use_proxy = ctk.BooleanVar(value=False)
         self.proxy_type = ctk.StringVar(value="http")
         self.proxy_selection = ctk.StringVar(value=PROXY_SELECTION_BEST)
-        self.auto_retry_proxy = ctk.BooleanVar(value=True)
-        self.auto_fetch_proxies = ctk.BooleanVar(value=True)
-        
         self.use_cookies = ctk.BooleanVar(value=False)
         self.cookie_type = ctk.StringVar(value="archivo")
         self.selected_browser = ctk.StringVar(value="ninguno")
         self.embed_metadata = ctk.BooleanVar(value=True)
-        
+
         self.installed_browsers = detect_installed_browsers()
         if self.installed_browsers:
             self.selected_browser.set(self.installed_browsers[0])
@@ -496,17 +462,15 @@ class MultiDownloaderGUI:
                 logo_image = Image.open(logo_path)
                 self.logo_image_ctk = ctk.CTkImage(
                     dark_image=logo_image, light_image=logo_image, size=(50, 50))
-                logo_label = ctk.CTkLabel(self.header_frame, image=self.logo_image_ctk, text="")
-                logo_label.pack(side=ctk.LEFT, padx=(0, 12))
+                ctk.CTkLabel(self.header_frame, image=self.logo_image_ctk, text="").pack(side=ctk.LEFT, padx=(0, 12))
             except Exception as e:
                 print(f"Error al cargar el logo: {e}")
 
         title_box = ctk.CTkFrame(self.header_frame, fg_color="transparent")
         title_box.pack(side=ctk.LEFT)
-
         ctk.CTkLabel(title_box, text="Multi Downloader Pro",
                      font=ctk.CTkFont(size=20, weight="bold"), text_color=TEXT_MAIN).pack(anchor="w")
-        ctk.CTkLabel(title_box, text="v4.1 • Multi-Proxy • Menor Ping • SOCKS4/5",
+        ctk.CTkLabel(title_box, text="v4.2 • Multi-Proxy · Menor Ping · SOCKS4/5",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w")
 
         ctk.CTkButton(self.header_frame, text="💖 Apoyar", command=self.popup_donate,
@@ -516,7 +480,6 @@ class MultiDownloaderGUI:
                       fg_color=CARD_BG, hover_color=CARD_BORDER, text_color=TEXT_MAIN,
                       width=85, height=28, corner_radius=6).pack(side=ctk.RIGHT)
 
-        # --- SCROLL PRINCIPAL ---
         self.scroll_container = ctk.CTkScrollableFrame(master, fg_color="transparent", corner_radius=0)
         self.scroll_container.pack(fill=ctk.BOTH, expand=True, padx=15, pady=5)
 
@@ -528,7 +491,7 @@ class MultiDownloaderGUI:
 
         master.after(150, lambda: self.scroll_container._parent_canvas.yview_moveto(0))
 
-    # ---------- CONSTRUCCIÓN DE UI ----------
+    # ---------- HELPERS UI ----------
 
     def build_card(self, title):
         card = ctk.CTkFrame(self.scroll_container, fg_color=CARD_BG,
@@ -539,21 +502,23 @@ class MultiDownloaderGUI:
                          text_color=TEXT_MAIN).pack(anchor="w", pady=(0, 8))
         return card
 
+    # ---------- TARJETAS ----------
+
     def build_url_card(self):
         card = self.build_card("📋 Cola de Descargas")
-        sub_header = ctk.CTkFrame(card, fg_color="transparent")
-        sub_header.pack(fill=ctk.X, pady=(0, 5))
-        ctk.CTkLabel(sub_header, text="Pega las URLs (una por línea):",
+        sub = ctk.CTkFrame(card, fg_color="transparent")
+        sub.pack(fill=ctk.X, pady=(0, 5))
+        ctk.CTkLabel(sub, text="Pega las URLs (una por línea):",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(side=ctk.LEFT)
-        self.url_count_label = ctk.CTkLabel(sub_header, text="",
+        self.url_count_label = ctk.CTkLabel(sub, text="",
                                             font=ctk.CTkFont(size=11, weight="bold"),
                                             text_color=ACCENT_BLUE)
         self.url_count_label.pack(side=ctk.LEFT, padx=8)
 
         small = dict(height=24, fg_color=CARD_BORDER, hover_color="#475569", font=ctk.CTkFont(size=11))
-        ctk.CTkButton(sub_header, text="📂 Importar .txt", command=self.load_txt_file, width=110, **small).pack(side=ctk.RIGHT)
-        ctk.CTkButton(sub_header, text="🗑 Limpiar", command=self.clear_urls, width=80, **small).pack(side=ctk.RIGHT, padx=4)
-        ctk.CTkButton(sub_header, text="📋 Pegar", command=self.paste_urls, width=80, **small).pack(side=ctk.RIGHT)
+        ctk.CTkButton(sub, text="📂 Importar .txt", command=self.load_txt_file, width=110, **small).pack(side=ctk.RIGHT)
+        ctk.CTkButton(sub, text="🗑 Limpiar", command=self.clear_urls, width=80, **small).pack(side=ctk.RIGHT, padx=4)
+        ctk.CTkButton(sub, text="📋 Pegar", command=self.paste_urls, width=80, **small).pack(side=ctk.RIGHT)
 
         self.url_textbox = ctk.CTkTextbox(card, height=110, corner_radius=8, font=('Consolas', 11),
                                           fg_color=BG_COLOR, border_color=CARD_BORDER, border_width=1)
@@ -587,7 +552,7 @@ class MultiDownloaderGUI:
         elif shutil.which("ffmpeg"):
             text, color = "✅ FFmpeg detectado en el sistema (opcional elegir otro)", ACCENT_GREEN
         else:
-            text, color = "⚠️ FFmpeg no encontrado: sin él no se pueden convertir formatos ni añadir metadatos", ACCENT_ORANGE
+            text, color = "⚠️ FFmpeg no encontrado: necesario para convertir y añadir metadatos", ACCENT_ORANGE
         self.ffmpeg_status_label.configure(text=text, text_color=color)
 
     def update_url_count(self):
@@ -633,10 +598,12 @@ class MultiDownloaderGUI:
         ctk.CTkCheckBox(card, text="Incrustar carátula y metadatos (título, artista, capítulos) en audio y video",
                         variable=self.embed_metadata, font=ctk.CTkFont(size=11)).pack(anchor="w", pady=(10, 0))
 
+    # ---------- TARJETA RED / PROXY ----------
+
     def build_advanced_card(self):
         card = self.build_card("🛡️ Red y Autenticación")
 
-        # ===== COOKIES =====
+        # COOKIES
         self.cookie_frame = ctk.CTkFrame(card, fg_color="transparent")
         self.cookie_frame.pack(fill=ctk.X, pady=(0, 8))
         ctk.CTkCheckBox(self.cookie_frame, text="🔐 Usar autenticación (cookies)",
@@ -666,24 +633,34 @@ class MultiDownloaderGUI:
 
         ctk.CTkFrame(card, height=1, fg_color=CARD_BORDER).pack(fill=ctk.X, pady=8)
 
-        # ===== PROXIES =====
-        proxy_head = ctk.CTkFrame(card, fg_color="transparent")
-        proxy_head.pack(fill=ctk.X)
-        ctk.CTkCheckBox(proxy_head, text="Habilitar Proxy",
-                        variable=self.use_proxy, font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
+        # PROXY
+        ctk.CTkCheckBox(card, text="Habilitar Proxy",
+                        variable=self.use_proxy, font=ctk.CTkFont(size=11)).pack(anchor="w")
 
-        # Mostrar SIEMPRE las 3 opciones (con aviso aparte si PySocks falta)
-        proxy_types = ["http", "socks4", "socks5"]
-        ctk.CTkOptionMenu(proxy_head, variable=self.proxy_type, values=proxy_types,
-                          width=100, height=24).pack(side=ctk.LEFT, padx=6)
+        # Tipo de proxy: CTkSegmentedButton → los 3 SIEMPRE visibles
+        type_row = ctk.CTkFrame(card, fg_color="transparent")
+        type_row.pack(fill=ctk.X, pady=(6, 4))
+        ctk.CTkLabel(type_row, text="Tipo:", font=ctk.CTkFont(size=11),
+                     text_color=TEXT_MUTED, width=45, anchor="w").pack(side=ctk.LEFT)
+        self.proxy_type_seg = ctk.CTkSegmentedButton(
+            type_row,
+            values=["http", "socks4", "socks5"],
+            variable=self.proxy_type,
+            command=lambda _v: self.update_proxy_status_label(),
+            height=28,
+        )
+        self.proxy_type_seg.pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=(4, 0))
 
-        ctk.CTkLabel(proxy_head, text="Modo:", font=ctk.CTkFont(size=11),
-                     text_color=TEXT_MUTED).pack(side=ctk.LEFT, padx=(6, 4))
-        ctk.CTkOptionMenu(proxy_head, variable=self.proxy_selection,
+        # Modo
+        mode_row = ctk.CTkFrame(card, fg_color="transparent")
+        mode_row.pack(fill=ctk.X, pady=(2, 0))
+        ctk.CTkLabel(mode_row, text="Modo:", font=ctk.CTkFont(size=11),
+                     text_color=TEXT_MUTED, width=45, anchor="w").pack(side=ctk.LEFT)
+        ctk.CTkOptionMenu(mode_row, variable=self.proxy_selection,
                           values=[PROXY_SELECTION_BEST, PROXY_SELECTION_RANDOM],
-                          width=110, height=24).pack(side=ctk.LEFT)
+                          width=150, height=26).pack(side=ctk.LEFT, padx=(4, 0))
 
-        # Fila de botones de proxies
+        # Botones de proxy
         proxy_btns = ctk.CTkFrame(card, fg_color="transparent")
         proxy_btns.pack(fill=ctk.X, pady=(8, 0))
         ctk.CTkButton(proxy_btns, text="Obtener", command=self.fetch_proxies_now,
@@ -693,16 +670,16 @@ class MultiDownloaderGUI:
         ctk.CTkButton(proxy_btns, text="APIs", command=self.manage_custom_apis,
                       width=80, height=26, fg_color=ACCENT_ORANGE).pack(side=ctk.LEFT, padx=2)
         ctk.CTkButton(proxy_btns, text="📊 Ver con Ping", command=self.view_proxies_with_ping,
-                      width=120, height=26, fg_color="#7C3AED", hover_color="#6D28D9").pack(side=ctk.LEFT, padx=2)
+                      width=120, height=26, fg_color=ACCENT_PURPLE, hover_color="#6D28D9").pack(side=ctk.LEFT, padx=2)
 
-        # Estado del proxy actual (cache)
         self.proxy_status_label = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=10),
                                                text_color=TEXT_MUTED, anchor="w")
         self.proxy_status_label.pack(fill=ctk.X, pady=(6, 0))
         self.update_proxy_status_label()
 
         if not SOCKS_AVAILABLE:
-            ctk.CTkLabel(card, text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no disponibles  →  pip install requests[socks]",
+            ctk.CTkLabel(card,
+                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán → pip install requests[socks]",
                          font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(anchor="w", pady=(4, 0))
 
     def update_proxy_status_label(self):
@@ -716,8 +693,10 @@ class MultiDownloaderGUI:
                 text_color=ACCENT_GREEN)
         else:
             self.proxy_status_label.configure(
-                text="💡 Sin pings cacheados: usa 'Ver con Ping' para testear",
+                text=f"💡 Sin pings cacheados para {ptype.upper()}: usa 'Ver con Ping'",
                 text_color=TEXT_MUTED)
+
+    # ---------- COOKIES ----------
 
     def update_cookie_buttons(self):
         for widget in self.method_buttons_frame.winfo_children():
@@ -749,7 +728,6 @@ class MultiDownloaderGUI:
             text="⚠️ Chrome/Edge pueden fallar. Usa Firefox o archivo." if risky else "")
 
     def update_cookie_status(self):
-        status_text = ""
         method = self.cookie_type.get()
         if method == "archivo":
             if self.has_cookie_file and validate_cookie_file(get_cookie_file_path()):
@@ -761,6 +739,8 @@ class MultiDownloaderGUI:
                 status_text = f"✅ Navegadores: {', '.join(self.installed_browsers)}"
             else:
                 status_text = "❌ No hay navegadores detectados"
+        else:
+            status_text = ""
         self.cookie_status_label.configure(text=status_text)
 
     def on_cookie_toggle(self):
@@ -780,31 +760,27 @@ class MultiDownloaderGUI:
             title="Seleccionar archivo de cookies",
             filetypes=[("Cookies files", "*.txt"), ("All files", "*.*")])
         if filepath:
-            dest_path = get_cookie_file_path()
             try:
-                shutil.copy2(filepath, dest_path)
+                shutil.copy2(filepath, get_cookie_file_path())
                 self.has_cookie_file = True
                 self.update_cookie_status()
-                MessageBox.showinfo("Éxito", f"Cookies guardadas en:\n{dest_path}")
+                MessageBox.showinfo("Éxito", f"Cookies guardadas en:\n{get_cookie_file_path()}")
             except Exception as e:
                 MessageBox.showerror("Error", f"No se pudo copiar:\n{e}")
 
     def show_cookie_help(self):
-        help_text = """📖 FORMATO COOKIES.TXT
-
-El archivo debe estar en formato Netscape:
-
-# Netscape HTTP Cookie File
-.youtube.com\tTRUE\t/\tFALSE\t1234567890\tVISITOR_INFO1_LIVE\tvalor...
-.youtube.com\tTRUE\t/\tFALSE\t1234567890\tCONSENT\tvalor...
-
-📌 CÓMO EXPORTAR:
-1. Instala "Get cookies.txt LOCALLY" en Chrome
-2. Ve a YouTube, haz clic en la extensión
-3. Haz clic en "Export" y guarda como cookies.txt
-4. Selecciona el archivo con el botón "Seleccionar cookies.txt"
-"""
+        help_text = ("📖 FORMATO COOKIES.TXT\n\n"
+                     "El archivo debe estar en formato Netscape:\n\n"
+                     "# Netscape HTTP Cookie File\n"
+                     ".youtube.com\tTRUE\t/\tFALSE\t1234567890\tVISITOR_INFO1_LIVE\tvalor...\n\n"
+                     "📌 CÓMO EXPORTAR:\n"
+                     "1. Instala 'Get cookies.txt LOCALLY' en Chrome\n"
+                     "2. Ve a YouTube y pulsa la extensión\n"
+                     "3. Export → guarda como cookies.txt\n"
+                     "4. Selecciónalo aquí\n")
         MessageBox.showinfo("Formato de Cookies", help_text)
+
+    # ---------- FOOTER ----------
 
     def build_footer_actions(self, master):
         footer = ctk.CTkFrame(master, fg_color=CARD_BG, corner_radius=0,
@@ -851,8 +827,7 @@ El archivo debe estar en formato Netscape:
             width=100, height=38, fg_color=ACCENT_RED, hover_color="#DC2626", text_color="white")
         self.cancel_button.pack(side=ctk.LEFT, padx=(2, 0))
 
-
-    # ---------- LÓGICA ----------
+    # ---------- UTILIDADES ----------
 
     def load_txt_file(self):
         filepath = filedialog.askopenfilename(filetypes=[("Text files", "*.txt")])
@@ -870,19 +845,18 @@ El archivo debe estar en formato Netscape:
                 subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', path])
 
     def get_urls_from_textbox(self):
-        raw_urls = self.url_textbox.get("1.0", "end-1c").strip().split('\n')
-        return [u.strip() for u in raw_urls if u.strip().startswith("http")]
+        raw = self.url_textbox.get("1.0", "end-1c").strip().split('\n')
+        return [u.strip() for u in raw if u.strip().startswith("http")]
 
     def popup_author(self):
         MessageBox.showinfo("Acerca de",
-                            "Multi Downloader Pro v4.1\nDesarrollado Por FayDev\n"
-                            "Múltiples APIs de proxies · Selección por menor ping · SOCKS4/5")
+                            "Multi Downloader Pro v4.2\nDesarrollado Por FayDev\n"
+                            "Multi-API proxies · Menor ping · SOCKS4/5 · Pestañas en gestores")
 
     def popup_donate(self):
         MessageBox.showinfo("Donar",
                             "¡Gracias por usar Multi Downloader Pro!\n\n"
-                            "PayPal: https://www.paypal.me/faycraxE\n\n"
-                            "Tu apoyo ayuda a mantener el proyecto actualizado.")
+                            "PayPal: https://www.paypal.me/faycraxE")
 
     def refresh_browsers(self):
         self.status_label.configure(text="🔍 Buscando navegadores...")
@@ -890,7 +864,7 @@ El archivo debe estar en formato Netscape:
         if self.installed_browsers:
             self.selected_browser.set(self.installed_browsers[0])
             MessageBox.showinfo("Éxito",
-                                f"Navegadores encontrados: {', '.join([b.title() for b in self.installed_browsers])}")
+                                f"Navegadores: {', '.join([b.title() for b in self.installed_browsers])}")
             self.status_label.configure(text=f"✅ {len(self.installed_browsers)} navegadores detectados")
         else:
             MessageBox.showwarning("Sin resultados", "No se encontraron navegadores compatibles.")
@@ -904,13 +878,14 @@ El archivo debe estar en formato Netscape:
             self.output_path.set(directory)
 
     def browse_ffmpeg_path(self):
-        filepath = filedialog.askopenfilename(defaultextension=".exe",
-                                              filetypes=[("Executable", "*.exe"), ("All files", "*.*")])
+        filepath = filedialog.askopenfilename(
+            defaultextension=".exe",
+            filetypes=[("Executable", "*.exe"), ("All files", "*.*")])
         if filepath:
             self.ffmpeg_custom_path.set(filepath)
             self.update_ffmpeg_status()
 
-    # ---------- PROXIES: OBTENER / TESTEAR / VER ----------
+    # ---------- PROXY: OBTENER ----------
 
     def fetch_proxies_now(self):
         ptype = self.proxy_type.get()
@@ -934,11 +909,147 @@ El archivo debe estar en formato Netscape:
             else:
                 self.set_status("❌ No se obtuvieron proxies")
                 self.ui(MessageBox.showwarning, "Sin resultados",
-                        "Ninguna fuente devolvió proxies. Prueba a añadir APIs personalizadas.")
+                        "Ninguna fuente devolvió proxies. Prueba añadiendo APIs personalizadas.")
+
         threading.Thread(target=fetch_thread, daemon=True).start()
 
+    # ---------- PROXY: GESTOR CON PESTAÑAS (HTTP / SOCKS4 / SOCKS5) ----------
+
+    def manage_proxies(self):
+        win = ctk.CTkToplevel(self.master)
+        win.title("Gestor de Proxies")
+        win.geometry("640x620")
+        win.minsize(520, 480)
+        win.grab_set()
+        win.configure(fg_color=BG_COLOR)
+
+        ctk.CTkLabel(win, text="Selecciona la pestaña del tipo de proxy a editar (uno por línea):",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(pady=(10, 4), padx=12)
+
+        # ★ Tabview: cada protocolo tiene su propia pestaña visible arriba
+        tabs = ctk.CTkTabview(win, fg_color=CARD_BG, segmented_button_fg_color=CARD_BORDER,
+                              segmented_button_selected_color=ACCENT_BLUE,
+                              segmented_button_selected_hover_color="#2563EB")
+        tabs.pack(fill=ctk.BOTH, expand=True, padx=12, pady=(0, 6))
+
+        tabs.add("HTTP")
+        tabs.add("SOCKS4")
+        tabs.add("SOCKS5")
+
+        h_p, s4_p, s5_p = load_proxy_list()
+
+        # --- Pestaña HTTP ---
+        tab_h = tabs.tab("HTTP")
+        ctk.CTkLabel(tab_h, text=f"🌐 Proxies HTTP guardados: {len(h_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        http_txt = ctk.CTkTextbox(tab_h, font=('Consolas', 11), fg_color=BG_COLOR)
+        http_txt.pack(fill=ctk.BOTH, expand=True)
+        http_txt.insert("1.0", "\n".join(h_p))
+
+        # --- Pestaña SOCKS4 ---
+        tab_s4 = tabs.tab("SOCKS4")
+        ctk.CTkLabel(tab_s4, text=f"🧦 Proxies SOCKS4 guardados: {len(s4_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s4_txt = ctk.CTkTextbox(tab_s4, font=('Consolas', 11), fg_color=BG_COLOR)
+        s4_txt.pack(fill=ctk.BOTH, expand=True)
+        s4_txt.insert("1.0", "\n".join(s4_p))
+
+        # --- Pestaña SOCKS5 ---
+        tab_s5 = tabs.tab("SOCKS5")
+        ctk.CTkLabel(tab_s5, text=f"🧦 Proxies SOCKS5 guardados: {len(s5_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s5_txt = ctk.CTkTextbox(tab_s5, font=('Consolas', 11), fg_color=BG_COLOR)
+        s5_txt.pack(fill=ctk.BOTH, expand=True)
+        s5_txt.insert("1.0", "\n".join(s5_p))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(win,
+                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán → pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(pady=(0, 4))
+
+        def save_and_close():
+            save_proxy_list(
+                [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()]
+            )
+            _proxy_ping_cache.clear()
+            self.update_proxy_status_label()
+            win.destroy()
+
+        ctk.CTkButton(win, text="💾 Guardar Cambios", command=save_and_close,
+                      fg_color=ACCENT_GREEN, height=36).pack(fill=ctk.X, padx=12, pady=(0, 12))
+
+    # ---------- APIs PERSONALIZADAS CON PESTAÑAS ----------
+
+    def manage_custom_apis(self):
+        win = ctk.CTkToplevel(self.master)
+        win.title("APIs de Proxies Personalizadas")
+        win.geometry("640x620")
+        win.minsize(520, 480)
+        win.grab_set()
+        win.configure(fg_color=BG_COLOR)
+
+        ctk.CTkLabel(win,
+                     text="💡 Estas APIs se SUMAN a las fuentes internas (Proxyscrape, TheSpeedX, Monosans, Proxifly, iplocate, stormsia).",
+                     font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
+                     wraplength=600, justify="left").pack(pady=(10, 4), padx=12)
+
+        # ★ Tabview: HTTP / SOCKS4 / SOCKS5 siempre visibles como pestañas arriba
+        tabs = ctk.CTkTabview(win, fg_color=CARD_BG, segmented_button_fg_color=CARD_BORDER,
+                              segmented_button_selected_color=ACCENT_ORANGE,
+                              segmented_button_selected_hover_color="#D97706")
+        tabs.pack(fill=ctk.BOTH, expand=True, padx=12, pady=(0, 6))
+
+        tabs.add("HTTP")
+        tabs.add("SOCKS4")
+        tabs.add("SOCKS5")
+
+        custom_apis = load_custom_apis()
+
+        # --- HTTP ---
+        tab_h = tabs.tab("HTTP")
+        ctk.CTkLabel(tab_h, text="URLs de APIs HTTP (una por línea):",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        http_txt = ctk.CTkTextbox(tab_h, font=('Consolas', 10), fg_color=BG_COLOR)
+        http_txt.pack(fill=ctk.BOTH, expand=True)
+        http_txt.insert("1.0", "\n".join(custom_apis.get('http', [])))
+
+        # --- SOCKS4 ---
+        tab_s4 = tabs.tab("SOCKS4")
+        ctk.CTkLabel(tab_s4, text="URLs de APIs SOCKS4 (una por línea):",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s4_txt = ctk.CTkTextbox(tab_s4, font=('Consolas', 10), fg_color=BG_COLOR)
+        s4_txt.pack(fill=ctk.BOTH, expand=True)
+        s4_txt.insert("1.0", "\n".join(custom_apis.get('socks4', [])))
+
+        # --- SOCKS5 ---
+        tab_s5 = tabs.tab("SOCKS5")
+        ctk.CTkLabel(tab_s5, text="URLs de APIs SOCKS5 (una por línea):",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s5_txt = ctk.CTkTextbox(tab_s5, font=('Consolas', 10), fg_color=BG_COLOR)
+        s5_txt.pack(fill=ctk.BOTH, expand=True)
+        s5_txt.insert("1.0", "\n".join(custom_apis.get('socks5', [])))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(win,
+                         text="⚠️ PySocks no instalado: las APIs SOCKS4/SOCKS5 no se podrán usar → pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(pady=(0, 4))
+
+        def save_apis():
+            save_custom_apis({
+                'http':   [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                'socks4': [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                'socks5': [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+            })
+            win.destroy()
+
+        ctk.CTkButton(win, text="💾 Guardar APIs", command=save_apis,
+                      fg_color=ACCENT_ORANGE, height=36).pack(fill=ctk.X, padx=12, pady=(0, 12))
+
+    # ---------- VISOR DE PING ----------
+
     def view_proxies_with_ping(self):
-        """Ventana que testea los proxies del tipo elegido y muestra tabla con pings."""
         if not SOCKS_AVAILABLE:
             MessageBox.showinfo("PySocks no instalado",
                                 "Los proxies SOCKS4/SOCKS5 no se podrán testear.\n"
@@ -946,7 +1057,7 @@ El archivo debe estar en formato Netscape:
 
         win = ctk.CTkToplevel(self.master)
         win.title("Proxies con Ping")
-        win.geometry("620x560")
+        win.geometry("640x600")
         win.grab_set()
         win.configure(fg_color=BG_COLOR)
 
@@ -976,7 +1087,6 @@ El archivo debe estar en formato Netscape:
         def populate(results):
             for w in results_frame.winfo_children():
                 w.destroy()
-
             sorted_r = sorted(results.items(),
                               key=lambda x: (x[1] is None, x[1] if x[1] is not None else float('inf')))
 
@@ -1011,16 +1121,14 @@ El archivo debe estar en formato Netscape:
                                  font=ctk.CTkFont(size=10)).pack(side=ctk.LEFT)
 
             if len(sorted_r) > 250:
-                ctk.CTkLabel(results_frame, text=f"... y {len(sorted_r) - 250} más (no mostrados)",
+                ctk.CTkLabel(results_frame, text=f"... y {len(sorted_r) - 250} más",
                              text_color=TEXT_MUTED).pack(pady=4)
 
             valid = [(p, ping) for p, ping in sorted_r if ping is not None]
             if valid:
-                best, best_ping = valid[0]
-                info_lbl.configure(
-                    text=f"🏆 Mejor proxy: {best}  ({best_ping:.0f} ms)   ·   "
-                         f"Funcionales: {len(valid)}/{len(sorted_r)}",
-                    text_color=ACCENT_GREEN)
+                best, bp = valid[0]
+                info_lbl.configure(text=f"🏆 Mejor proxy: {best} ({bp:.0f} ms)  ·  Activos: {len(valid)}/{len(sorted_r)}",
+                                   text_color=ACCENT_GREEN)
             else:
                 info_lbl.configure(text=f"❌ Ningún proxy respondió (0/{len(sorted_r)})",
                                    text_color=ACCENT_RED)
@@ -1032,8 +1140,7 @@ El archivo debe estar en formato Netscape:
             def progress_cb():
                 counter[0] += 1
                 self.ui(progress.set, counter[0] / total)
-                self.ui(status_lbl.configure,
-                        text=f"Testeando {counter[0]}/{total}...")
+                self.ui(status_lbl.configure, text=f"Testeando {counter[0]}/{total}...")
 
             def thread():
                 self.ui(status_lbl.configure, text=f"Testeando {total} proxies {ptype.upper()}...")
@@ -1042,7 +1149,7 @@ El archivo debe estar en formato Netscape:
                 self.ui(populate, results)
                 self.ui(progress.set, 1.0)
                 self.ui(status_lbl.configure,
-                        text=f"✅ Test completado ({len([v for v in results.values() if v is not None])}/{total} activos)")
+                        text=f"✅ {len([v for v in results.values() if v is not None])}/{total} activos")
                 self.ui(self.update_proxy_status_label)
 
             threading.Thread(target=thread, daemon=True).start()
@@ -1053,9 +1160,7 @@ El archivo debe estar en formato Netscape:
                 status_lbl.configure(text="⚠️ PySocks no instalado", text_color=ACCENT_RED)
                 return
             http_p, socks4_p, socks5_p = load_proxy_list()
-            all_l = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}
-            proxies = all_l.get(ptype, [])
-
+            proxies = {'http': http_p, 'socks4': socks4_p, 'socks5': socks5_p}.get(ptype, [])
             if not proxies:
                 status_lbl.configure(text=f"Sin proxies {ptype.upper()}, descargando...")
 
@@ -1066,10 +1171,8 @@ El archivo debe estar en formato Netscape:
                                 text_color=ACCENT_RED)
                         return
                     do_test(new, ptype)
-
                 threading.Thread(target=fetch_and_test, daemon=True).start()
                 return
-
             do_test(proxies, ptype)
 
         ctk.CTkButton(top, text="▶ Testear", command=run_test, width=90,
@@ -1078,125 +1181,6 @@ El archivo debe estar en formato Netscape:
                       fg_color=CARD_BORDER).pack(side=ctk.RIGHT, padx=4)
 
         win.after(200, run_test)
-
-    def manage_proxies(self):
-        proxy_win = ctk.CTkToplevel(self.master)
-        proxy_win.title("Gestor de Proxies")
-        proxy_win.geometry("520x720")
-        proxy_win.minsize(460, 500)
-        proxy_win.grab_set()
-        proxy_win.configure(fg_color=BG_COLOR)
-
-        # Contenedor scrollable: garantiza ver las 3 secciones aunque la pantalla sea pequeña
-        scroll = ctk.CTkScrollableFrame(proxy_win, fg_color="transparent", corner_radius=0)
-        scroll.pack(fill=ctk.BOTH, expand=True, padx=6, pady=6)
-
-        h_p, s4_p, s5_p = load_proxy_list()
-
-        # --- HTTP ---
-        ctk.CTkLabel(scroll, text=f"🌐 Proxies HTTP ({len(h_p)}):",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        http_txt = ctk.CTkTextbox(scroll, height=110)
-        http_txt.pack(fill="x", padx=4, pady=4)
-        http_txt.insert("1.0", "\n".join(h_p))
-
-        # --- SOCKS4 ---
-        ctk.CTkLabel(scroll, text=f"🧦 Proxies SOCKS4 ({len(s4_p)}):",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        s4_txt = ctk.CTkTextbox(scroll, height=110)
-        s4_txt.pack(fill="x", padx=4, pady=4)
-        s4_txt.insert("1.0", "\n".join(s4_p))
-
-        # --- SOCKS5 ---
-        ctk.CTkLabel(scroll, text=f"🧦 Proxies SOCKS5 ({len(s5_p)}):",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        s5_txt = ctk.CTkTextbox(scroll, height=110)
-        s5_txt.pack(fill="x", padx=4, pady=4)
-        s5_txt.insert("1.0", "\n".join(s5_p))
-
-        if not SOCKS_AVAILABLE:
-            ctk.CTkLabel(scroll,
-                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán.\n"
-                              "   Instálalo con:  pip install requests[socks]",
-                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE,
-                         justify="left").pack(anchor="w", padx=4, pady=(6, 0))
-
-        def save_and_close():
-            save_proxy_list(
-                [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()]
-            )
-            _proxy_ping_cache.clear()
-            self.update_proxy_status_label()
-            proxy_win.destroy()
-
-        ctk.CTkButton(scroll, text="💾 Guardar Cambios", command=save_and_close,
-                      fg_color=ACCENT_GREEN, height=36).pack(pady=12, fill=ctk.X, padx=4)
-
-    def manage_custom_apis(self):
-        api_win = ctk.CTkToplevel(self.master)
-        api_win.title("APIs de Proxies Personalizadas")
-        api_win.geometry("520x720")
-        api_win.minsize(460, 500)
-        api_win.grab_set()
-        api_win.configure(fg_color=BG_COLOR)
-
-        scroll = ctk.CTkScrollableFrame(api_win, fg_color="transparent", corner_radius=0)
-        scroll.pack(fill=ctk.BOTH, expand=True, padx=6, pady=6)
-
-        custom_apis = load_custom_apis()
-
-        # --- HTTP ---
-        ctk.CTkLabel(scroll, text="🌐 URLs de APIs HTTP (una por línea):",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        http_txt = ctk.CTkTextbox(scroll, height=110)
-        http_txt.pack(fill="x", padx=4, pady=4)
-        http_txt.insert("1.0", "\n".join(custom_apis.get('http', [])))
-
-        # --- SOCKS4 ---
-        ctk.CTkLabel(scroll, text="🧦 URLs de APIs SOCKS4:",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        s4_txt = ctk.CTkTextbox(scroll, height=110)
-        s4_txt.pack(fill="x", padx=4, pady=4)
-        s4_txt.insert("1.0", "\n".join(custom_apis.get('socks4', [])))
-
-        # --- SOCKS5 ---
-        ctk.CTkLabel(scroll, text="🧦 URLs de APIs SOCKS5:",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_MAIN).pack(anchor="w", padx=4, pady=(8, 0))
-        s5_txt = ctk.CTkTextbox(scroll, height=110)
-        s5_txt.pack(fill="x", padx=4, pady=4)
-        s5_txt.insert("1.0", "\n".join(custom_apis.get('socks5', [])))
-
-        ctk.CTkLabel(scroll,
-                     text="💡 Las APIs personalizadas se combinan con las fuentes internas "
-                          "(Proxyscrape, TheSpeedX, Monosans, Proxifly, iplocate, stormsia).",
-                     font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
-                     wraplength=460, justify="left").pack(anchor="w", padx=4, pady=(6, 0))
-
-        if not SOCKS_AVAILABLE:
-            ctk.CTkLabel(scroll,
-                         text="⚠️ PySocks no instalado: las APIs SOCKS4/SOCKS5 no se podrán usar.\n"
-                              "   Instálalo con:  pip install requests[socks]",
-                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE,
-                         justify="left").pack(anchor="w", padx=4, pady=(4, 0))
-
-        def save_apis():
-            save_custom_apis({
-                'http':   [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                'socks4': [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                'socks5': [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-            })
-            api_win.destroy()
-
-        ctk.CTkButton(scroll, text="💾 Guardar APIs", command=save_apis,
-                      fg_color=ACCENT_ORANGE, height=36).pack(pady=12, fill=ctk.X, padx=4)
 
     # ---------- DESCARGAS ----------
 
@@ -1211,7 +1195,7 @@ El archivo debe estar en formato Netscape:
     def cancel_download(self):
         self.cancel_event.set()
         self.cancel_button.configure(state="disabled")
-        self.status_label.configure(text="⏹ Cancelando... (se detiene al terminar el paso actual)")
+        self.status_label.configure(text="⏹ Cancelando...")
 
     def ui(self, fn, *args, **kwargs):
         self.master.after(0, lambda: fn(*args, **kwargs))
@@ -1235,48 +1219,42 @@ El archivo debe estar en formato Netscape:
             try:
                 os.makedirs(out_dir, exist_ok=True)
             except Exception as e:
-                MessageBox.showerror("Error", f"No se pudo crear el directorio de destino:\n{e}")
+                MessageBox.showerror("Error", f"No se pudo crear el directorio:\n{e}")
                 return
 
-        # Leer variables Tk en hilo principal
         v_res = self.video_resolution.get()
         v_fmt = v_fmt or self.video_format.get()
         a_fmt = a_fmt or self.audio_format.get()
         v_fmt, a_fmt = ("none" if f == ORIGINAL else f for f in (v_fmt, a_fmt))
         ffmpeg_path = self.ffmpeg_custom_path.get()
-        use_cookies, cookie_method, browser = (self.use_cookies.get(),
-                                               self.cookie_type.get(),
-                                               self.selected_browser.get())
+        use_cookies = self.use_cookies.get()
+        cookie_method = self.cookie_type.get()
+        browser = self.selected_browser.get()
         use_proxy = self.use_proxy.get()
         proxy_type = self.proxy_type.get()
         proxy_selection = self.proxy_selection.get()
         embed_metadata = self.embed_metadata.get()
 
-        # 🔒 Bloquear SOCKS sin PySocks
         if use_proxy and proxy_type in ('socks4', 'socks5') and not SOCKS_AVAILABLE:
             MessageBox.showerror(
                 "PySocks requerido",
                 f"Los proxies {proxy_type.upper()} requieren PySocks.\n\n"
-                f"Instálalo con:\n    pip install requests[socks]"
-            )
+                f"pip install requests[socks]")
             self.set_download_buttons("normal")
             return
 
-        # Resolver proxy ANTES de lanzar el hilo
         chosen_proxy = None
         if use_proxy:
             if proxy_selection == PROXY_SELECTION_BEST:
-                self.set_status(f"🔍 Buscando el mejor proxy {proxy_type.upper()} (menor ping)...")
+                self.set_status(f"🔍 Buscando mejor proxy {proxy_type.upper()} (menor ping)...")
                 chosen_proxy = get_best_proxy(proxy_type)
             else:
                 chosen_proxy = get_random_proxy(proxy_type)
-
             if not chosen_proxy:
                 MessageBox.showwarning(
                     "Sin proxies",
                     f"No hay proxies {proxy_type.upper()} disponibles.\n\n"
-                    "Usa 'Obtener' o 'Ver con Ping' para descargar/testear.\n\n"
-                    "Se descargará SIN proxy.")
+                    f"Usa 'Obtener' o 'Ver con Ping'.\n\nSe descargará SIN proxy.")
                 use_proxy = False
 
         self.cancel_event.clear()
@@ -1284,9 +1262,7 @@ El archivo debe estar en formato Netscape:
 
         def download_thread():
             total = len(urls)
-            failed = []
-            done = 0
-
+            failed, done = [], 0
             proxy_ping_str = ""
             if chosen_proxy:
                 p = get_cached_ping(proxy_type, chosen_proxy)
@@ -1306,30 +1282,24 @@ El archivo debe estar en formato Netscape:
                     'progress_hooks': [self.ydl_progress_hook],
                     'ignoreerrors': True,
                 }
-
                 if ffmpeg_path and os.path.exists(ffmpeg_path):
                     ydl_opts['ffmpeg_location'] = ffmpeg_path
 
-                # Cookies
                 if use_cookies:
                     if cookie_method == "archivo":
-                        cookie_file = get_cookie_file_path()
-                        if validate_cookie_file(cookie_file):
-                            ydl_opts['cookiefile'] = cookie_file
+                        cf = get_cookie_file_path()
+                        if validate_cookie_file(cf):
+                            ydl_opts['cookiefile'] = cf
                             self.set_status("🍪 Usando cookies desde archivo")
                         else:
                             self.set_status("⚠️ cookies.txt no válido")
-                    elif cookie_method == "navegador":
-                        if browser != "ninguno":
-                            ydl_opts['cookiesfrombrowser'] = (browser,)
-                            self.set_status(f"🔄 Usando cookies de {browser.title()}")
-                        else:
-                            self.set_status("⚠️ Sin navegador seleccionado")
+                    elif cookie_method == "navegador" and browser != "ninguno":
+                        ydl_opts['cookiesfrombrowser'] = (browser,)
+                        self.set_status(f"🔄 Cookies de {browser.title()}")
 
-                # Proxy
                 if use_proxy and chosen_proxy:
                     ydl_opts['proxy'] = f"{proxy_type}://{chosen_proxy}"
-                    self.set_status(f"🛡️ Usando proxy {proxy_type.upper()}: {chosen_proxy}{proxy_ping_str}")
+                    self.set_status(f"🛡️ Proxy {proxy_type.upper()}: {chosen_proxy}{proxy_ping_str}")
 
                 ydl_opts.update(build_media_opts(v_res, v_fmt, a_fmt, embed_metadata))
 
@@ -1352,15 +1322,12 @@ El archivo debe estar en formato Netscape:
 
             if self.cancel_event.is_set():
                 summary = f"⏹ Cancelado: {done}/{total} descargas completadas."
-                detail = summary
                 show = MessageBox.showinfo
             elif failed:
-                summary = f"⚠️ {done}/{total} descargas completadas, {len(failed)} con errores."
-                detail = summary + "\n\nFallaron:\n" + "\n".join(u[:80] for u in failed)
+                summary = f"⚠️ {done}/{total} completadas, {len(failed)} con errores."
                 show = MessageBox.showwarning
             else:
                 summary = "✅ Todas las descargas completadas con éxito."
-                detail = summary
                 show = MessageBox.showinfo
 
             self.set_status(summary)
@@ -1368,6 +1335,7 @@ El archivo debe estar en formato Netscape:
             self.ui(self.progress_bar.set, 1.0 if not self.cancel_event.is_set() else 0)
             self.ui(self.set_download_buttons, "normal")
             send_notification("Multi Downloader Pro", summary)
+            detail = summary if not failed else summary + "\n\nFallaron:\n" + "\n".join(u[:80] for u in failed)
             self.ui(show, "Finalizado", detail)
 
         threading.Thread(target=download_thread, daemon=True).start()
@@ -1390,7 +1358,7 @@ El archivo debe estar en formato Netscape:
                 eta = remove_terminal_sequences(d.get('_eta_str') or 'N/A').strip()
                 self.set_status(f"⬇️ {title} — {int(pct*100)}% · {speed} · quedan {eta}")
         elif d['status'] == 'finished':
-            self.set_status(f"⚙️ {title} — procesando (unir / convertir / metadatos)...")
+            self.set_status(f"⚙️ {title} — procesando...")
 
 
 if __name__ == "__main__":
