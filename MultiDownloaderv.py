@@ -14,8 +14,8 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tkinter import messagebox as MessageBox
 from tkinter import filedialog
-from PIL import Image, ImageTk 
-import customtkinter as ctk 
+from PIL import Image, ImageTk
+import customtkinter as ctk
 from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled, remove_terminal_sequences
@@ -60,8 +60,12 @@ PING_URL_HOST = "www.gstatic.com"
 def send_notification(title, message):
     if toaster:
         try:
-            threading.Thread(target=toaster.show_toast, args=(title, message),
-                             kwargs={'duration': 5, 'threaded': True}).start()
+            threading.Thread(
+                target=toaster.show_toast,
+                args=(title, message),
+                kwargs={'duration': 5, 'threaded': True},
+                daemon=True
+            ).start()
         except Exception:
             pass
 
@@ -145,7 +149,7 @@ def validate_cookie_file(cookie_path):
 def _load_json(path, default):
     if os.path.exists(path):
         try:
-            with open(path, 'r') as f:
+            with open(path, 'r', encoding='utf-8') as f:
                 return json.load(f)
         except Exception:
             pass
@@ -153,7 +157,7 @@ def _load_json(path, default):
 
 def _save_json(path, data):
     try:
-        with open(path, 'w') as f:
+        with open(path, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2)
         return True
     except Exception:
@@ -255,7 +259,6 @@ def get_random_proxy(proxy_type='http'):
     if not proxies:
         proxies = refresh_proxies(proxy_type)
     return random.choice(proxies) if proxies else None
-
 
 def test_proxy_ping(proxy, proxy_type='http'):
     if proxy_type in ('socks4', 'socks5') and not SOCKS_AVAILABLE:
@@ -430,15 +433,19 @@ class MultiDownloaderGUI:
         master.title("Multi Downloader Pro v4.2")
         height = min(900, master.winfo_screenheight() - 80)
         master.geometry(f"850x{height}")
-        master.minsize(780, min(750, height))
+        master.minsize(780, min(680, height))
         self.master.configure(fg_color=BG_COLOR)
+
+        # Layout principal con grid: fila 0 = cabecera, fila 1 = scroll (expandible), fila 2 = footer fijo
+        master.grid_columnconfigure(0, weight=1)
+        master.grid_rowconfigure(1, weight=1)
 
         self.video_resolution = ctk.StringVar(value="mejor")
         self.video_format = ctk.StringVar(value=ORIGINAL)
         self.audio_format = ctk.StringVar(value=ORIGINAL)
         self.cancel_event = threading.Event()
         self.output_path = ctk.StringVar(value=os.path.expanduser("~/Downloads"))
-        self.ffmpeg_custom_path = ctk.StringVar(value="") 
+        self.ffmpeg_custom_path = ctk.StringVar(value="")
         self.use_proxy = ctk.BooleanVar(value=False)
         self.proxy_type = ctk.StringVar(value="http")
         self.proxy_selection = ctk.StringVar(value=PROXY_SELECTION_BEST)
@@ -452,9 +459,17 @@ class MultiDownloaderGUI:
             self.selected_browser.set(self.installed_browsers[0])
         self.has_cookie_file = os.path.exists(get_cookie_file_path())
 
-        # --- CABECERA ---
+        # --- CABECERA (fila 0) ---
         self.header_frame = ctk.CTkFrame(master, fg_color="transparent")
-        self.header_frame.pack(fill=ctk.X, padx=25, pady=(15, 5))
+        self.header_frame.grid(row=0, column=0, sticky="ew", padx=25, pady=(15, 5))
+
+        # Botones derechos primero para que nunca se recorten
+        ctk.CTkButton(self.header_frame, text="💖 Apoyar", command=self.popup_donate,
+                      fg_color="#EC4899", hover_color="#DB2777", text_color="white",
+                      width=90, height=28, corner_radius=6).pack(side=ctk.RIGHT, padx=(5, 0))
+        ctk.CTkButton(self.header_frame, text="Acerca de", command=self.popup_author,
+                      fg_color=CARD_BG, hover_color=CARD_BORDER, text_color=TEXT_MAIN,
+                      width=85, height=28, corner_radius=6).pack(side=ctk.RIGHT)
 
         logo_path = os.path.join(get_base_path(), "assets", "logo.jpg")
         if os.path.exists(logo_path):
@@ -473,20 +488,16 @@ class MultiDownloaderGUI:
         ctk.CTkLabel(title_box, text="v4.2 • Multi-Proxy · Menor Ping · SOCKS4/5",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w")
 
-        ctk.CTkButton(self.header_frame, text="💖 Apoyar", command=self.popup_donate,
-                      fg_color="#EC4899", hover_color="#DB2777", text_color="white",
-                      width=85, height=28, corner_radius=6).pack(side=ctk.RIGHT, padx=5)
-        ctk.CTkButton(self.header_frame, text="Acerca de", command=self.popup_author,
-                      fg_color=CARD_BG, hover_color=CARD_BORDER, text_color=TEXT_MAIN,
-                      width=85, height=28, corner_radius=6).pack(side=ctk.RIGHT)
-
+        # --- CONTENEDOR DESPLAZABLE (fila 1) ---
         self.scroll_container = ctk.CTkScrollableFrame(master, fg_color="transparent", corner_radius=0)
-        self.scroll_container.pack(fill=ctk.BOTH, expand=True, padx=15, pady=5)
+        self.scroll_container.grid(row=1, column=0, sticky="nsew", padx=15, pady=5)
 
         self.build_url_card()
         self.build_paths_card()
         self.build_options_card()
         self.build_advanced_card()
+
+        # --- FOOTER FIJO (fila 2) ---
         self.build_footer_actions(master)
 
         master.after(150, lambda: self.scroll_container._parent_canvas.yview_moveto(0))
@@ -496,11 +507,13 @@ class MultiDownloaderGUI:
     def build_card(self, title):
         card = ctk.CTkFrame(self.scroll_container, fg_color=CARD_BG,
                             border_color=CARD_BORDER, border_width=1, corner_radius=10)
-        card.pack(fill=ctk.X, pady=8, padx=10, ipadx=10, ipady=10)
+        card.pack(fill=ctk.X, pady=8, padx=10)
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill=ctk.X, padx=14, pady=12)
         if title:
-            ctk.CTkLabel(card, text=title, font=ctk.CTkFont(size=13, weight="bold"),
+            ctk.CTkLabel(inner, text=title, font=ctk.CTkFont(size=13, weight="bold"),
                          text_color=TEXT_MAIN).pack(anchor="w", pady=(0, 8))
-        return card
+        return inner
 
     # ---------- TARJETAS ----------
 
@@ -508,17 +521,20 @@ class MultiDownloaderGUI:
         card = self.build_card("📋 Cola de Descargas")
         sub = ctk.CTkFrame(card, fg_color="transparent")
         sub.pack(fill=ctk.X, pady=(0, 5))
+
+        small = dict(height=26, fg_color=CARD_BORDER, hover_color="#475569",
+                     text_color=TEXT_MAIN, font=ctk.CTkFont(size=11))
+        # Botones derechos primero para asegurar visibilidad
+        ctk.CTkButton(sub, text="📂 Importar .txt", command=self.load_txt_file, width=110, **small).pack(side=ctk.RIGHT)
+        ctk.CTkButton(sub, text="🗑 Limpiar", command=self.clear_urls, width=85, **small).pack(side=ctk.RIGHT, padx=4)
+        ctk.CTkButton(sub, text="📋 Pegar", command=self.paste_urls, width=80, **small).pack(side=ctk.RIGHT)
+
         ctk.CTkLabel(sub, text="Pega las URLs (una por línea):",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(side=ctk.LEFT)
         self.url_count_label = ctk.CTkLabel(sub, text="",
                                             font=ctk.CTkFont(size=11, weight="bold"),
                                             text_color=ACCENT_BLUE)
         self.url_count_label.pack(side=ctk.LEFT, padx=8)
-
-        small = dict(height=24, fg_color=CARD_BORDER, hover_color="#475569", font=ctk.CTkFont(size=11))
-        ctk.CTkButton(sub, text="📂 Importar .txt", command=self.load_txt_file, width=110, **small).pack(side=ctk.RIGHT)
-        ctk.CTkButton(sub, text="🗑 Limpiar", command=self.clear_urls, width=80, **small).pack(side=ctk.RIGHT, padx=4)
-        ctk.CTkButton(sub, text="📋 Pegar", command=self.paste_urls, width=80, **small).pack(side=ctk.RIGHT)
 
         self.url_textbox = ctk.CTkTextbox(card, height=110, corner_radius=8, font=('Consolas', 11),
                                           fg_color=BG_COLOR, border_color=CARD_BORDER, border_width=1)
@@ -528,21 +544,31 @@ class MultiDownloaderGUI:
 
     def build_paths_card(self):
         card = self.build_card("📁 Ubicaciones y Herramientas")
+
         row1 = ctk.CTkFrame(card, fg_color="transparent")
         row1.pack(fill=ctk.X, pady=4)
-        ctk.CTkLabel(row1, text="Destino:", width=80, anchor="w", font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
-        ctk.CTkEntry(row1, textvariable=self.output_path, state='readonly').pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=5)
-        ctk.CTkButton(row1, text="Buscar", command=self.browse_directory, width=80, fg_color=ACCENT_BLUE).pack(side=ctk.LEFT, padx=2)
-        ctk.CTkButton(row1, text="Abrir", command=self.open_output_dir, width=60, fg_color=CARD_BORDER).pack(side=ctk.LEFT, padx=2)
+        row1.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(row1, text="Destino:", width=75, anchor="w",
+                     font=ctk.CTkFont(size=11)).grid(row=0, column=0, sticky="w")
+        ctk.CTkEntry(row1, textvariable=self.output_path, state='readonly').grid(
+            row=0, column=1, sticky="ew", padx=5)
+        ctk.CTkButton(row1, text="Buscar", command=self.browse_directory, width=80,
+                      fg_color=ACCENT_BLUE, text_color="white").grid(row=0, column=2, padx=2)
+        ctk.CTkButton(row1, text="Abrir", command=self.open_output_dir, width=65,
+                      fg_color=CARD_BORDER, text_color=TEXT_MAIN).grid(row=0, column=3, padx=(2, 0))
 
         row2 = ctk.CTkFrame(card, fg_color="transparent")
         row2.pack(fill=ctk.X, pady=4)
-        ctk.CTkLabel(row2, text="FFmpeg:", width=80, anchor="w", font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
-        ctk.CTkEntry(row2, textvariable=self.ffmpeg_custom_path, state='readonly').pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=5)
-        ctk.CTkButton(row2, text="Seleccionar", command=self.browse_ffmpeg_path, width=80, fg_color=CARD_BORDER).pack(side=ctk.LEFT, padx=2)
+        row2.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(row2, text="FFmpeg:", width=75, anchor="w",
+                     font=ctk.CTkFont(size=11)).grid(row=0, column=0, sticky="w")
+        ctk.CTkEntry(row2, textvariable=self.ffmpeg_custom_path, state='readonly').grid(
+            row=0, column=1, sticky="ew", padx=5)
+        ctk.CTkButton(row2, text="Seleccionar", command=self.browse_ffmpeg_path, width=90,
+                      fg_color=CARD_BORDER, text_color=TEXT_MAIN).grid(row=0, column=2, padx=(2, 0))
 
         self.ffmpeg_status_label = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=10), anchor="w")
-        self.ffmpeg_status_label.pack(fill=ctk.X, padx=(85, 0))
+        self.ffmpeg_status_label.pack(fill=ctk.X, padx=(80, 0), pady=(2, 0))
         self.update_ffmpeg_status()
 
     def update_ffmpeg_status(self):
@@ -637,7 +663,6 @@ class MultiDownloaderGUI:
         ctk.CTkCheckBox(card, text="Habilitar Proxy",
                         variable=self.use_proxy, font=ctk.CTkFont(size=11)).pack(anchor="w")
 
-        # Tipo de proxy: CTkSegmentedButton → los 3 SIEMPRE visibles
         type_row = ctk.CTkFrame(card, fg_color="transparent")
         type_row.pack(fill=ctk.X, pady=(6, 4))
         ctk.CTkLabel(type_row, text="Tipo:", font=ctk.CTkFont(size=11),
@@ -651,7 +676,6 @@ class MultiDownloaderGUI:
         )
         self.proxy_type_seg.pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=(4, 0))
 
-        # Modo
         mode_row = ctk.CTkFrame(card, fg_color="transparent")
         mode_row.pack(fill=ctk.X, pady=(2, 0))
         ctk.CTkLabel(mode_row, text="Modo:", font=ctk.CTkFont(size=11),
@@ -660,17 +684,17 @@ class MultiDownloaderGUI:
                           values=[PROXY_SELECTION_BEST, PROXY_SELECTION_RANDOM],
                           width=150, height=26).pack(side=ctk.LEFT, padx=(4, 0))
 
-        # Botones de proxy
         proxy_btns = ctk.CTkFrame(card, fg_color="transparent")
         proxy_btns.pack(fill=ctk.X, pady=(8, 0))
         ctk.CTkButton(proxy_btns, text="Obtener", command=self.fetch_proxies_now,
-                      width=80, height=26, fg_color=ACCENT_GREEN).pack(side=ctk.LEFT, padx=2)
+                      width=85, height=28, fg_color=ACCENT_GREEN, text_color="white").pack(side=ctk.LEFT, padx=(0, 4))
         ctk.CTkButton(proxy_btns, text="Gestionar", command=self.manage_proxies,
-                      width=80, height=26, fg_color=CARD_BORDER).pack(side=ctk.LEFT, padx=2)
+                      width=85, height=28, fg_color=CARD_BORDER, text_color=TEXT_MAIN).pack(side=ctk.LEFT, padx=4)
         ctk.CTkButton(proxy_btns, text="APIs", command=self.manage_custom_apis,
-                      width=80, height=26, fg_color=ACCENT_ORANGE).pack(side=ctk.LEFT, padx=2)
+                      width=80, height=28, fg_color=ACCENT_ORANGE, text_color="white").pack(side=ctk.LEFT, padx=4)
         ctk.CTkButton(proxy_btns, text="📊 Ver con Ping", command=self.view_proxies_with_ping,
-                      width=120, height=26, fg_color=ACCENT_PURPLE, hover_color="#6D28D9").pack(side=ctk.LEFT, padx=2)
+                      width=130, height=28, fg_color=ACCENT_PURPLE, hover_color="#6D28D9",
+                      text_color="white").pack(side=ctk.LEFT, padx=4)
 
         self.proxy_status_label = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=10),
                                                text_color=TEXT_MUTED, anchor="w")
@@ -705,10 +729,10 @@ class MultiDownloaderGUI:
         if method == "archivo":
             ctk.CTkButton(self.method_buttons_frame, text="📂 Seleccionar cookies.txt",
                           command=self.select_cookie_file, width=180, height=26,
-                          fg_color=ACCENT_ORANGE).pack(side=ctk.LEFT, padx=2)
+                          fg_color=ACCENT_ORANGE, text_color="white").pack(side=ctk.LEFT, padx=2)
             ctk.CTkButton(self.method_buttons_frame, text="📋 Ayuda",
                           command=self.show_cookie_help, width=100, height=26,
-                          fg_color=CARD_BORDER).pack(side=ctk.LEFT, padx=2)
+                          fg_color=CARD_BORDER, text_color=TEXT_MAIN).pack(side=ctk.LEFT, padx=2)
         elif method == "navegador":
             browser_values = self.installed_browsers if self.installed_browsers else ["ninguno"]
             ctk.CTkOptionMenu(self.method_buttons_frame, variable=self.selected_browser,
@@ -716,7 +740,7 @@ class MultiDownloaderGUI:
                               command=lambda _: self.update_dpapi_warning()).pack(side=ctk.LEFT, padx=2)
             ctk.CTkButton(self.method_buttons_frame, text="🔄 Detectar",
                           command=self.refresh_browsers, width=100, height=26,
-                          fg_color=CARD_BORDER).pack(side=ctk.LEFT, padx=2)
+                          fg_color=CARD_BORDER, text_color=TEXT_MAIN).pack(side=ctk.LEFT, padx=2)
             self.dpapi_label = ctk.CTkLabel(self.method_buttons_frame, text="",
                                             font=ctk.CTkFont(size=10), text_color=ACCENT_RED)
             self.dpapi_label.pack(side=ctk.LEFT, padx=5)
@@ -750,6 +774,7 @@ class MultiDownloaderGUI:
             self.update_cookie_status()
         else:
             self.cookie_options_frame.pack_forget()
+        self.master.update_idletasks()
 
     def on_cookie_type_change(self, choice):
         self.update_cookie_buttons()
@@ -785,47 +810,49 @@ class MultiDownloaderGUI:
     def build_footer_actions(self, master):
         footer = ctk.CTkFrame(master, fg_color=CARD_BG, corner_radius=0,
                               border_color=CARD_BORDER, border_width=1)
-        footer.pack(fill=ctk.X, side=ctk.BOTTOM)
+        footer.grid(row=2, column=0, sticky="ew")
 
         status_container = ctk.CTkFrame(footer, fg_color="transparent")
         status_container.pack(fill=ctk.X, padx=20, pady=(10, 5))
 
         status_row = ctk.CTkFrame(status_container, fg_color="transparent")
         status_row.pack(fill=ctk.X)
-        self.status_label = ctk.CTkLabel(status_row, text="Listo para iniciar descargas",
-                                         font=ctk.CTkFont(size=11), text_color=TEXT_MUTED, anchor="w")
-        self.status_label.pack(side=ctk.LEFT, fill=ctk.X, expand=True)
         self.queue_label = ctk.CTkLabel(status_row, text="",
                                         font=ctk.CTkFont(size=11, weight="bold"), text_color=TEXT_MAIN)
         self.queue_label.pack(side=ctk.RIGHT)
+        self.status_label = ctk.CTkLabel(status_row, text="Listo para iniciar descargas",
+                                         font=ctk.CTkFont(size=11), text_color=TEXT_MUTED, anchor="w")
+        self.status_label.pack(side=ctk.LEFT, fill=ctk.X, expand=True)
 
         self.progress_bar = ctk.CTkProgressBar(status_container, height=8, progress_color=ACCENT_BLUE)
         self.progress_bar.pack(fill=ctk.X, pady=(4, 0))
         self.progress_bar.set(0)
 
+        # Grid en los botones del footer para que nunca se recorten
         btn_container = ctk.CTkFrame(footer, fg_color="transparent")
-        btn_container.pack(fill=ctk.X, padx=20, pady=(5, 12))
+        btn_container.pack(fill=ctk.X, padx=20, pady=(6, 12))
+        btn_container.grid_columnconfigure(0, weight=1)
 
         self.download_button = ctk.CTkButton(
             btn_container, text="⬇️ DESCARGAR COLA", command=self.start_download,
             font=ctk.CTkFont(size=13, weight="bold"), fg_color=ACCENT_BLUE,
-            hover_color="#2563EB", height=38)
-        self.download_button.pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=(0, 5))
+            hover_color="#2563EB", text_color="white", height=38)
+        self.download_button.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
         self.audio_button = ctk.CTkButton(
             btn_container, text="🎵 Solo Audio", command=self.download_audio_only,
-            width=110, height=38, fg_color=ACCENT_GREEN, hover_color="#059669", text_color="white")
-        self.audio_button.pack(side=ctk.LEFT, padx=2)
+            width=115, height=38, fg_color=ACCENT_GREEN, hover_color="#059669", text_color="white")
+        self.audio_button.grid(row=0, column=1, padx=3)
 
         self.video_button = ctk.CTkButton(
             btn_container, text="🎬 Solo Video", command=self.download_video_only,
-            width=110, height=38, fg_color=ACCENT_GREEN, hover_color="#059669", text_color="white")
-        self.video_button.pack(side=ctk.LEFT, padx=2)
+            width=115, height=38, fg_color=ACCENT_GREEN, hover_color="#059669", text_color="white")
+        self.video_button.grid(row=0, column=2, padx=3)
 
         self.cancel_button = ctk.CTkButton(
             btn_container, text="⏹ Cancelar", command=self.cancel_download, state="disabled",
-            width=100, height=38, fg_color=ACCENT_RED, hover_color="#DC2626", text_color="white")
-        self.cancel_button.pack(side=ctk.LEFT, padx=(2, 0))
+            width=105, height=38, fg_color=ACCENT_RED, hover_color="#DC2626", text_color="white")
+        self.cancel_button.grid(row=0, column=3, padx=(3, 0))
 
     # ---------- UTILIDADES ----------
 
@@ -903,7 +930,7 @@ class MultiDownloaderGUI:
             new = refresh_proxies(ptype, status_cb=status_cb)
             if new:
                 self.set_status(f"✅ {len(new)} proxies {ptype.upper()} guardados")
-                self.update_proxy_status_label()
+                self.ui(self.update_proxy_status_label)
                 self.ui(MessageBox.showinfo, "Éxito",
                         f"Se obtuvieron {len(new)} proxies {ptype.upper()} de múltiples fuentes.")
             else:
@@ -924,48 +951,7 @@ class MultiDownloaderGUI:
         win.configure(fg_color=BG_COLOR)
 
         ctk.CTkLabel(win, text="Selecciona la pestaña del tipo de proxy a editar (uno por línea):",
-                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(pady=(10, 4), padx=12)
-
-        # ★ Tabview: cada protocolo tiene su propia pestaña visible arriba
-        tabs = ctk.CTkTabview(win, fg_color=CARD_BG, segmented_button_fg_color=CARD_BORDER,
-                              segmented_button_selected_color=ACCENT_BLUE,
-                              segmented_button_selected_hover_color="#2563EB")
-        tabs.pack(fill=ctk.BOTH, expand=True, padx=12, pady=(0, 6))
-
-        tabs.add("HTTP")
-        tabs.add("SOCKS4")
-        tabs.add("SOCKS5")
-
-        h_p, s4_p, s5_p = load_proxy_list()
-
-        # --- Pestaña HTTP ---
-        tab_h = tabs.tab("HTTP")
-        ctk.CTkLabel(tab_h, text=f"🌐 Proxies HTTP guardados: {len(h_p)}",
-                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
-        http_txt = ctk.CTkTextbox(tab_h, font=('Consolas', 11), fg_color=BG_COLOR)
-        http_txt.pack(fill=ctk.BOTH, expand=True)
-        http_txt.insert("1.0", "\n".join(h_p))
-
-        # --- Pestaña SOCKS4 ---
-        tab_s4 = tabs.tab("SOCKS4")
-        ctk.CTkLabel(tab_s4, text=f"🧦 Proxies SOCKS4 guardados: {len(s4_p)}",
-                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
-        s4_txt = ctk.CTkTextbox(tab_s4, font=('Consolas', 11), fg_color=BG_COLOR)
-        s4_txt.pack(fill=ctk.BOTH, expand=True)
-        s4_txt.insert("1.0", "\n".join(s4_p))
-
-        # --- Pestaña SOCKS5 ---
-        tab_s5 = tabs.tab("SOCKS5")
-        ctk.CTkLabel(tab_s5, text=f"🧦 Proxies SOCKS5 guardados: {len(s5_p)}",
-                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
-        s5_txt = ctk.CTkTextbox(tab_s5, font=('Consolas', 11), fg_color=BG_COLOR)
-        s5_txt.pack(fill=ctk.BOTH, expand=True)
-        s5_txt.insert("1.0", "\n".join(s5_p))
-
-        if not SOCKS_AVAILABLE:
-            ctk.CTkLabel(win,
-                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán → pip install requests[socks]",
-                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(pady=(0, 4))
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(side=ctk.TOP, pady=(10, 4), padx=12)
 
         def save_and_close():
             save_proxy_list(
@@ -977,8 +963,47 @@ class MultiDownloaderGUI:
             self.update_proxy_status_label()
             win.destroy()
 
+        # Botón inferior empaquetado ANTES del Tabview para que nunca desaparezca
         ctk.CTkButton(win, text="💾 Guardar Cambios", command=save_and_close,
-                      fg_color=ACCENT_GREEN, height=36).pack(fill=ctk.X, padx=12, pady=(0, 12))
+                      fg_color=ACCENT_GREEN, text_color="white", height=36).pack(
+                          side=ctk.BOTTOM, fill=ctk.X, padx=12, pady=(4, 12))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(win,
+                         text="⚠️ PySocks no instalado: SOCKS4/SOCKS5 no funcionarán → pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(side=ctk.BOTTOM, pady=(0, 4))
+
+        tabs = ctk.CTkTabview(win, fg_color=CARD_BG, segmented_button_fg_color=CARD_BORDER,
+                              segmented_button_selected_color=ACCENT_BLUE,
+                              segmented_button_selected_hover_color="#2563EB")
+        tabs.pack(fill=ctk.BOTH, expand=True, padx=12, pady=(0, 6))
+
+        tabs.add("HTTP")
+        tabs.add("SOCKS4")
+        tabs.add("SOCKS5")
+
+        h_p, s4_p, s5_p = load_proxy_list()
+
+        tab_h = tabs.tab("HTTP")
+        ctk.CTkLabel(tab_h, text=f"🌐 Proxies HTTP guardados: {len(h_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        http_txt = ctk.CTkTextbox(tab_h, font=('Consolas', 11), fg_color=BG_COLOR)
+        http_txt.pack(fill=ctk.BOTH, expand=True)
+        http_txt.insert("1.0", "\n".join(h_p))
+
+        tab_s4 = tabs.tab("SOCKS4")
+        ctk.CTkLabel(tab_s4, text=f"🧦 Proxies SOCKS4 guardados: {len(s4_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s4_txt = ctk.CTkTextbox(tab_s4, font=('Consolas', 11), fg_color=BG_COLOR)
+        s4_txt.pack(fill=ctk.BOTH, expand=True)
+        s4_txt.insert("1.0", "\n".join(s4_p))
+
+        tab_s5 = tabs.tab("SOCKS5")
+        ctk.CTkLabel(tab_s5, text=f"🧦 Proxies SOCKS5 guardados: {len(s5_p)}",
+                     font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
+        s5_txt = ctk.CTkTextbox(tab_s5, font=('Consolas', 11), fg_color=BG_COLOR)
+        s5_txt.pack(fill=ctk.BOTH, expand=True)
+        s5_txt.insert("1.0", "\n".join(s5_p))
 
     # ---------- APIs PERSONALIZADAS CON PESTAÑAS ----------
 
@@ -993,9 +1018,26 @@ class MultiDownloaderGUI:
         ctk.CTkLabel(win,
                      text="💡 Estas APIs se SUMAN a las fuentes internas (Proxyscrape, TheSpeedX, Monosans, Proxifly, iplocate, stormsia).",
                      font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
-                     wraplength=600, justify="left").pack(pady=(10, 4), padx=12)
+                     wraplength=600, justify="left").pack(side=ctk.TOP, pady=(10, 4), padx=12)
 
-        # ★ Tabview: HTTP / SOCKS4 / SOCKS5 siempre visibles como pestañas arriba
+        def save_apis():
+            save_custom_apis({
+                'http':   [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                'socks4': [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+                'socks5': [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()],
+            })
+            win.destroy()
+
+        # Botón inferior empaquetado ANTES del Tabview para que nunca desaparezca
+        ctk.CTkButton(win, text="💾 Guardar APIs", command=save_apis,
+                      fg_color=ACCENT_ORANGE, text_color="white", height=36).pack(
+                          side=ctk.BOTTOM, fill=ctk.X, padx=12, pady=(4, 12))
+
+        if not SOCKS_AVAILABLE:
+            ctk.CTkLabel(win,
+                         text="⚠️ PySocks no instalado: las APIs SOCKS4/SOCKS5 no se podrán usar → pip install requests[socks]",
+                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(side=ctk.BOTTOM, pady=(0, 4))
+
         tabs = ctk.CTkTabview(win, fg_color=CARD_BG, segmented_button_fg_color=CARD_BORDER,
                               segmented_button_selected_color=ACCENT_ORANGE,
                               segmented_button_selected_hover_color="#D97706")
@@ -1007,7 +1049,6 @@ class MultiDownloaderGUI:
 
         custom_apis = load_custom_apis()
 
-        # --- HTTP ---
         tab_h = tabs.tab("HTTP")
         ctk.CTkLabel(tab_h, text="URLs de APIs HTTP (una por línea):",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
@@ -1015,7 +1056,6 @@ class MultiDownloaderGUI:
         http_txt.pack(fill=ctk.BOTH, expand=True)
         http_txt.insert("1.0", "\n".join(custom_apis.get('http', [])))
 
-        # --- SOCKS4 ---
         tab_s4 = tabs.tab("SOCKS4")
         ctk.CTkLabel(tab_s4, text="URLs de APIs SOCKS4 (una por línea):",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
@@ -1023,29 +1063,12 @@ class MultiDownloaderGUI:
         s4_txt.pack(fill=ctk.BOTH, expand=True)
         s4_txt.insert("1.0", "\n".join(custom_apis.get('socks4', [])))
 
-        # --- SOCKS5 ---
         tab_s5 = tabs.tab("SOCKS5")
         ctk.CTkLabel(tab_s5, text="URLs de APIs SOCKS5 (una por línea):",
                      font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 4))
         s5_txt = ctk.CTkTextbox(tab_s5, font=('Consolas', 10), fg_color=BG_COLOR)
         s5_txt.pack(fill=ctk.BOTH, expand=True)
         s5_txt.insert("1.0", "\n".join(custom_apis.get('socks5', [])))
-
-        if not SOCKS_AVAILABLE:
-            ctk.CTkLabel(win,
-                         text="⚠️ PySocks no instalado: las APIs SOCKS4/SOCKS5 no se podrán usar → pip install requests[socks]",
-                         font=ctk.CTkFont(size=10), text_color=ACCENT_ORANGE).pack(pady=(0, 4))
-
-        def save_apis():
-            save_custom_apis({
-                'http':   [l.strip() for l in http_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                'socks4': [l.strip() for l in s4_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-                'socks5': [l.strip() for l in s5_txt.get("1.0", "end-1c").split("\n") if l.strip()],
-            })
-            win.destroy()
-
-        ctk.CTkButton(win, text="💾 Guardar APIs", command=save_apis,
-                      fg_color=ACCENT_ORANGE, height=36).pack(fill=ctk.X, padx=12, pady=(0, 12))
 
     # ---------- VISOR DE PING ----------
 
@@ -1058,31 +1081,39 @@ class MultiDownloaderGUI:
         win = ctk.CTkToplevel(self.master)
         win.title("Proxies con Ping")
         win.geometry("640x600")
+        win.minsize(520, 450)
         win.grab_set()
         win.configure(fg_color=BG_COLOR)
 
-        top = ctk.CTkFrame(win, fg_color="transparent")
-        top.pack(fill=ctk.X, padx=12, pady=10)
+        # Fila 1: controles (siempre visibles)
+        top_controls = ctk.CTkFrame(win, fg_color="transparent")
+        top_controls.pack(side=ctk.TOP, fill=ctk.X, padx=12, pady=(10, 4))
 
-        ctk.CTkLabel(top, text="Tipo:", font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
+        ctk.CTkLabel(top_controls, text="Tipo:", font=ctk.CTkFont(size=11)).pack(side=ctk.LEFT)
         type_var = ctk.StringVar(value=self.proxy_type.get())
         types = ["http", "socks4", "socks5"]
         if type_var.get() not in types:
             type_var.set(types[0])
-        ctk.CTkOptionMenu(top, variable=type_var, values=types, width=100).pack(side=ctk.LEFT, padx=6)
+        ctk.CTkOptionMenu(top_controls, variable=type_var, values=types, width=100).pack(side=ctk.LEFT, padx=6)
 
-        status_lbl = ctk.CTkLabel(top, text="", font=ctk.CTkFont(size=11), text_color=TEXT_MUTED)
-        status_lbl.pack(side=ctk.LEFT, padx=8)
+        # Fila 2: estado y barra de progreso (separados para no empujar los botones)
+        top_status = ctk.CTkFrame(win, fg_color="transparent")
+        top_status.pack(side=ctk.TOP, fill=ctk.X, padx=12, pady=(0, 8))
 
-        progress = ctk.CTkProgressBar(top, width=130)
-        progress.pack(side=ctk.RIGHT, padx=4)
+        progress = ctk.CTkProgressBar(top_status, width=160)
+        progress.pack(side=ctk.RIGHT, padx=(8, 0))
         progress.set(0)
+
+        status_lbl = ctk.CTkLabel(top_status, text="", font=ctk.CTkFont(size=11),
+                                  text_color=TEXT_MUTED, anchor="w")
+        status_lbl.pack(side=ctk.LEFT, fill=ctk.X, expand=True)
+
+        # Pie fijo antes del área desplazable
+        info_lbl = ctk.CTkLabel(win, text="", font=ctk.CTkFont(size=11, weight="bold"))
+        info_lbl.pack(side=ctk.BOTTOM, fill=ctk.X, padx=12, pady=(0, 10))
 
         results_frame = ctk.CTkScrollableFrame(win, fg_color=CARD_BG, corner_radius=8)
         results_frame.pack(fill=ctk.BOTH, expand=True, padx=12, pady=(0, 8))
-
-        info_lbl = ctk.CTkLabel(win, text="", font=ctk.CTkFont(size=11, weight="bold"))
-        info_lbl.pack(fill=ctk.X, padx=12, pady=(0, 10))
 
         def populate(results):
             for w in results_frame.winfo_children():
@@ -1175,10 +1206,10 @@ class MultiDownloaderGUI:
                 return
             do_test(proxies, ptype)
 
-        ctk.CTkButton(top, text="▶ Testear", command=run_test, width=90,
-                      fg_color=ACCENT_GREEN).pack(side=ctk.LEFT, padx=6)
-        ctk.CTkButton(top, text="Cerrar", command=win.destroy, width=80,
-                      fg_color=CARD_BORDER).pack(side=ctk.RIGHT, padx=4)
+        ctk.CTkButton(top_controls, text="▶ Testear", command=run_test, width=95,
+                      fg_color=ACCENT_GREEN, text_color="white").pack(side=ctk.LEFT, padx=6)
+        ctk.CTkButton(top_controls, text="Cerrar", command=win.destroy, width=80,
+                      fg_color=CARD_BORDER, text_color=TEXT_MAIN).pack(side=ctk.RIGHT, padx=4)
 
         win.after(200, run_test)
 
