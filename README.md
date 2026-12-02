@@ -138,6 +138,7 @@ python MultiDownloaderv.py
 ### 📱 Opción C: Termux (Android)
 
 ```bash
+pkg update && pkg install ffmpeg python git # install dependences
 termux-setup-storage            # permite guardar en ~/storage/downloads
 pip install yt-dlp rich requests pillow broser-cokkie3 pysocks
 cd termux_version
