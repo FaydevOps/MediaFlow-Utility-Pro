@@ -138,10 +138,12 @@ python MultiDownloaderv.py
 ### 📱 Option C: Termux (Android)
 
 ```bash
-termux-setup-storage            # lets the app save to ~/storage/downloads
-pip install yt-dlp rich requests
+pkg update && pkg install ffmpeg python git # install dependencies
+termux-setup-storage # allow saving to ~/storage/downloads
+pip install yt-dlp rich requests pillow broser-cokkie3 pysocks
 cd termux_version
-bash termuxupdate.sh            # updates yt-dlp and opens the menu
+chmod +x termuxupdate.sh # script execution permissions
+bash termuxupdate.sh # update yt-dlp and open menu
 ```
 
 The console version downloads one URL at a time: video + audio, audio only, or video only, with your choice of quality, format, and proxy.
